@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { emptyCalendar } from '../src/data/calendarDefaults.ts';
+import { emptyPersonalCalendar } from '../src/utils/calendarMigration.ts';
 import { createSession, createTask, editSession, localTimeChoices, sessionEndAfterMove, setSessionCompleted } from '../src/utils/manualScheduler.ts';
 import { CALENDAR_STORAGE_KEY, decodeCalendar, loadCalendar, saveCalendar } from '../src/utils/calendarStorage.ts';
 
 function setup() {
-  const records = emptyCalendar();
+  const records = emptyPersonalCalendar();
   return { ...records, tasks: [createTask(records, 'task', 'Study', 'study')] };
 }
 

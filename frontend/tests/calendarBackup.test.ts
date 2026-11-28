@@ -53,7 +53,7 @@ test('invalid JSON, versions, metadata, oversized files, dangling sessions and i
   const backup = fixture();
   assert.throws(() => parseCalendarBackup('{'), /valid JSON/);
   assert.throws(() => parseCalendarBackup('x'.repeat(MAX_BACKUP_BYTES + 1)), /5 MB/);
-  for (const change of [{ app: 'other-app' }, { version: 2 }, { exportedAt: 'not a date' }, { timeZone: '' }, { timeZone: 'Invalid/Zone' },
+  for (const change of [{ app: 'other-app' }, { version: 99 }, { exportedAt: 'not a date' }, { timeZone: '' }, { timeZone: 'Invalid/Zone' },
     { calendar: { ...backup.calendar, tasks: [] } }, { schedule: { version: 1, preferences: { ...backup.schedule.preferences, bedtime: '23:00' } } }]) {
     assert.throws(() => parseCalendarBackup(JSON.stringify({ ...backup, ...change })));
   }
@@ -108,7 +108,7 @@ test('failure at the final journal removal rolls back instead of reporting succe
 
 test('interrupted restore recovers original raw values, including absent and unreadable data', () => {
   const storage = memoryStorage();
-  storage.setItem(RESTORE_JOURNAL_KEY, JSON.stringify({ version: 1, calendar: '{invalid original data', schedule: null }));
+  storage.setItem(RESTORE_JOURNAL_KEY, JSON.stringify({ version: 2, calendar: '{invalid original data', schedule: null }));
   storage.setItem(CALENDAR_STORAGE_KEY, 'partially imported calendar');
   recoverBackupRestore(storage);
   assert.equal(storage.getItem(CALENDAR_STORAGE_KEY), '{invalid original data');

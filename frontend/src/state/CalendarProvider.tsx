@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { CalendarContext } from './CalendarContext.ts';
-import { emptyCalendar } from '../data/calendarDefaults.ts';
+import { emptyPersonalCalendar } from '../utils/calendarMigration.ts';
+import type { PersonalCalendarState } from '../types/calendarPersistence.ts';
 import { loadCalendar, saveCalendar } from '../utils/calendarStorage.ts';
 import { createSession, createTask, editSession as updateSession, setSessionCompleted, editTask as updateTask, setTaskCompleted, deleteSession } from '../utils/manualScheduler.ts';
 import type { SessionInput } from '../utils/manualScheduler.ts';
@@ -14,7 +15,7 @@ import DeleteSessionDialog from '../components/scheduler/DeleteSessionDialog.tsx
 export default function CalendarProvider({ children }: { children: ReactNode }) {
   const [initial] = useState(() => {
     try { recoverBackupRestore(window.localStorage); return loadCalendar(window.localStorage); }
-    catch { return { records: emptyCalendar(), writable: false, warning: 'Calendar storage could not be read or recovered. Existing saved data is protected; changes will stay in memory.' }; }
+    catch { return { records: emptyPersonalCalendar(), writable: false, warning: 'Calendar storage could not be read or recovered. Existing saved data is protected; changes will stay in memory.' }; }
   });
   const [records, setRecords] = useState(initial.records);
   const [warning, setWarning] = useState(initial.warning);
@@ -22,9 +23,12 @@ export default function CalendarProvider({ children }: { children: ReactNode }) 
   const [editor, setEditor] = useState<{ id: string; onSaved?: (date: string) => void } | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   function update(next: CalendarRecords) {
-    setRecords(next);
+    // Current commands edit standalone records only. Retain all unrelated series
+    // and exceptions even when a helper returns the narrower rendering contract.
+    const complete: PersonalCalendarState = { ...next, recurrence: records.recurrence };
+    setRecords(complete);
     if (!writable) return;
-    try { recoverBackupRestore(window.localStorage); setWarning(saveCalendar(window.localStorage, next) ? '' : 'Calendar changes could not be saved. Keep this page open; changes are currently in memory only.'); }
+    try { recoverBackupRestore(window.localStorage); setWarning(saveCalendar(window.localStorage, complete) ? '' : 'Calendar changes could not be saved. Keep this page open; changes are currently in memory only.'); }
     catch { setWarning('Calendar changes are in memory only; browser storage could not be accessed or recovered.'); }
   }
   function addTask(title: string, categoryId: string) { update({ ...records, tasks: [...records.tasks, createTask(records, crypto.randomUUID(), title, categoryId)] }); }
@@ -40,7 +44,7 @@ export default function CalendarProvider({ children }: { children: ReactNode }) 
     if (records.sessions.some(session => session.id === id)) { setEditor(null); setDeletingId(id); }
   }
   // Called only after a validated backup has been persisted successfully.
-  function acceptRestoredCalendar(next: CalendarRecords) { setEditor(null); setDeletingId(null); setRecords(next); setWritable(true); setWarning(''); }
+  function acceptRestoredCalendar(next: PersonalCalendarState) { setEditor(null); setDeletingId(null); setRecords(next); setWritable(true); setWarning(''); }
   const editingSession = editor ? records.sessions.find(session => session.id === editor.id) : undefined;
   const deletingSession = records.sessions.find(session => session.id === deletingId);
   return <CalendarContext.Provider value={{ records, warning, addTask, addSession, completeSession, editSession, requestSessionEdit, acceptRestoredCalendar, editTask, completeTask, requestSessionDelete }}>

@@ -33,7 +33,7 @@ export default function BackupSettings({ onRestored }: { onRestored: () => void 
 
   return <section id="backup" className="preferences-card" aria-labelledby="backup-title">
     <h2 id="backup-title">Backup &amp; restore</h2>
-    <p>Keep a copy of your tasks, sessions, and sleep/work preferences. Backups stay on your device; nothing is uploaded.</p>
+    <p>Keep a copy of your tasks, sessions, recurring schedules and exceptions, and sleep/work preferences. Backups stay on your device; nothing is uploaded.</p>
     {(calendarWarning || scheduleWarning) && <p className="storage-warning" role="status">Some saved data could not be loaded or saved. Export includes only the data currently loaded in this tab, including unsaved changes.</p>}
     <button type="button" onClick={exportBackup}>Download JSON backup</button>
     <div className="schedule-form backup-import">
@@ -60,10 +60,13 @@ export default function BackupSettings({ onRestored }: { onRestored: () => void 
         <h3 ref={previewTitle} tabIndex={-1}>Review replacement</h3>
         <dl><div><dt>Backup created</dt><dd>{new Date(preview.backup.exportedAt).toLocaleString()}</dd></div>
           <div><dt>Tasks</dt><dd>{records.tasks.length} current → {preview.records.tasks.length} in backup</dd></div>
-          <div><dt>Sessions</dt><dd>{records.sessions.length} current → {preview.records.sessions.length} in backup</dd></div>
+          <div><dt>Standalone sessions</dt><dd>{records.sessions.length} current → {preview.records.sessions.length} in backup</dd></div>
+          <div><dt>Recurring series</dt><dd>{records.recurrence.series.length} current → {preview.records.recurrence.series.length} in backup</dd></div>
+          <div><dt>Occurrence exceptions</dt><dd>{records.recurrence.overrides.length} current → {preview.records.recurrence.overrides.length} in backup</dd></div>
           <div><dt>Schedule preferences</dt><dd>Replace defaults and all overrides</dd></div>
           <div><dt>Original timezone</dt><dd>{preview.backup.timeZone}</dd></div></dl>
         <p>Timed sessions keep their exact instants and display in {localZone}. Untimed dates and preference clock times stay as written.{preview.backup.timeZone !== localZone && ' This backup was created in a different timezone; review your schedule after restoring.'}</p>
+        {(preview.records.recurrence.series.length > 0 || records.recurrence.series.length > 0) && <p>Recurring definitions and exceptions will also be replaced. They are preserved in storage and backups; displaying recurring schedules in Planner is not available yet.</p>}
         <label className="checkbox-field"><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />Replace my current tasks, sessions, and schedule preferences with this backup</label>
         <div className="form-actions"><button type="button" onClick={() => { setPreview(null); setConfirmed(false); setError(''); fileInput.current?.focus(); }}>Cancel restore</button>
           <button type="button" className="primary-button" disabled={!confirmed} onClick={() => {
