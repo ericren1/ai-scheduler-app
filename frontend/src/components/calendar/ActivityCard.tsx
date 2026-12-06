@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import { useState } from 'react';
 import type { TimedActivity } from '../../utils/calendarView.ts';
 import { formatTime } from '../../utils/calendarDate.ts';
 import { useCalendar } from '../../state/CalendarContext.ts';
@@ -8,6 +9,7 @@ export default function ActivityCard({ activity, color, style, height, instanceK
   activity: TimedActivity; color: string; style: CSSProperties; height: number; instanceKey: string; onSessionEdited?: (date: string) => void;
 }) {
   const { records, completeSession, requestSessionEdit, requestSessionDelete } = useCalendar();
+  const [error, setError] = useState('');
   const readOnly = isReadOnlyOccurrence(activity);
   const personalSession = 'status' in activity && canMutateStandaloneSession(activity, records.sessions);
   const status = 'status' in activity ? activity.status : activity.commitment;
@@ -29,7 +31,8 @@ export default function ActivityCard({ activity, color, style, height, instanceK
       {readOnly && <p className="occurrence-read-only">Read-only. Changes to this occurrence are not available yet.</p>}
       {'actualTrackedMinutes' in activity && <p>Actual tracked: {activity.actualTrackedMinutes} minutes</p>}
       <p>{activity.notes}</p>
-      {personalSession && <button onClick={() => completeSession(activity.id, !completed)}>{completed ? 'Mark planned' : 'Mark completed'}</button>}
+      {error && <p className="form-error" role="alert">{error}</p>}
+      {personalSession && <button onClick={() => { try { completeSession(activity.id, !completed); setError(''); } catch (failure) { setError(failure instanceof Error ? failure.message : 'Could not save completion.'); } }}>{completed ? 'Mark planned' : 'Mark completed'}</button>}
       {personalSession && <button onClick={event => {
         (event.currentTarget.closest('[popover]') as HTMLElement | null)?.hidePopover();
         requestSessionEdit(activity.id, onSessionEdited);

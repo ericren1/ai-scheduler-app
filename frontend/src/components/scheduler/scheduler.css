@@ -85,6 +85,17 @@ button.primary-button:not(:disabled):hover, .planner button.primary-button:not(:
 .backup-preview { padding: 16px; background: var(--surface-subtle); border: 1px solid var(--border); border-radius: var(--radius-md); }
 .backup-preview dd { overflow-wrap: anywhere; }
 .backup-preview .form-actions { flex-wrap: wrap; }
+.recurrence-fields { display: grid; gap: 12px; }
+.repeat-weekdays { min-width: 0; margin: 0; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius-md); display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.repeat-weekdays legend { color: var(--text-secondary); font-size: var(--font-sm); padding: 0 4px; }
+.repeat-weekdays label { min-height: 32px; font-size: var(--font-sm); }
+.recurrence-preview { min-width: 0; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-subtle); font-size: var(--font-sm); }
+.recurrence-preview h3 { margin: 0 0 8px; font-size: var(--font-sm); }
+.recurrence-preview p { margin: 6px 0 !important; }
+.recurrence-preview ul { max-height: 144px; overflow: auto; padding-left: 20px; line-height: 1.6; overflow-wrap: anywhere; }
+.task-repeat-options { grid-column: 1 / -1; }
+.task-repeat-options summary { cursor: pointer; color: var(--text-secondary); font-size: var(--font-sm); padding-block: 6px; }
+.task-repeat-options[open] > div { display: grid; gap: 12px; max-width: 480px; padding-top: 12px; }
 .task-record-meta, .task-actions, .session-list-actions, .untimed-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .task-record-meta { justify-content: space-between; margin-top: 6px; }
 .task-record-meta p { margin: 0; font-size: var(--font-sm); color: var(--text-secondary); }

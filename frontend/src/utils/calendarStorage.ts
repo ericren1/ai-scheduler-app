@@ -17,7 +17,7 @@ export function loadCalendar(storage: Pick<ThemeStorage, 'getItem'>): { records:
     if (legacy !== null && JSON.parse(legacy)?.version !== 1) throw new Error('Invalid legacy calendar store.');
     return { records: legacy === null ? emptyPersonalCalendar() : decodeCalendar(legacy), writable: true, warning: '' };
   } catch {
-    return { records: emptyPersonalCalendar(), writable: false, warning: 'Saved calendar could not be loaded. Changes will stay in memory; existing saved data will not be overwritten.' };
+    return { records: emptyPersonalCalendar(), writable: false, warning: 'Saved calendar could not be loaded. Calendar changes are blocked to protect existing data. Restore a valid backup to recover.' };
   }
 }
 

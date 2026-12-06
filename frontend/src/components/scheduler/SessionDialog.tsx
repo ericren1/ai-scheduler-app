@@ -2,8 +2,13 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useCalendar } from '../../state/CalendarContext.ts';
 import { localTimeChoices, sessionEndAfterMove } from '../../utils/manualScheduler.ts';
-import { formatTime, plannedDurationMinutes, toLocalDate } from '../../utils/calendarDate.ts';
+import { addCalendarDays, formatTime, plannedDurationMinutes, toLocalDate } from '../../utils/calendarDate.ts';
 import type { ScheduledSession } from '../../types/calendar.ts';
+import type { SessionInput } from '../../utils/manualScheduler.ts';
+import type { RecurrenceCreationInput, RecurrenceCreationPreview } from '../../types/recurrenceCreation.ts';
+import { noRepeat, previewRecurringSeries } from '../../utils/recurrenceCreation.ts';
+import RecurrenceFields from './RecurrenceFields.tsx';
+import RecurrencePreview from './RecurrencePreview.tsx';
 
 function choices(date: string, time: string) {
   try { return date && time ? localTimeChoices(date, time) : []; } catch { return []; }
@@ -17,7 +22,7 @@ function localClock(timestamp: string): string {
 export default function SessionDialog({ initialDate, session, onClose, onSaved }: {
   initialDate: string; session?: ScheduledSession; onClose: () => void; onSaved: (date: string) => void;
 }) {
-  const { records, addSession, editSession, requestSessionDelete } = useCalendar();
+  const { records, addSession, addRecurringSeries, editSession, requestSessionDelete } = useCalendar();
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [taskId, setTaskId] = useState(session?.taskId ?? records.tasks.find(task => task.status === 'active')?.id ?? '');
@@ -32,8 +37,38 @@ export default function SessionDialog({ initialDate, session, onClose, onSaved }
   const [keepDuration, setKeepDuration] = useState(session?.kind === 'timed');
   const [keepOverlap, setKeepOverlap] = useState(false);
   const [error, setError] = useState('');
+  const [repeat, setRepeat] = useState(noRepeat);
+  const [conversionConfirmed, setConversionConfirmed] = useState(false);
+  const [ids] = useState(() => ({ seriesId: crypto.randomUUID(), ruleId: crypto.randomUUID() }));
+  const submitting = useRef(false);
   const starts = choices(date, startTime), ends = choices(endDate, endTime);
   const lockedDuration = keepDuration && session?.kind === 'timed';
+  const repeats = repeat.pattern !== 'none';
+  function resetConsent() { setKeepOverlap(false); setConversionConfirmed(false); }
+  function manualInput(): SessionInput {
+    if (!untimed && (!starts.length || (!lockedDuration && !ends.length))) throw new Error('These local times do not exist. Check the date/time, including daylight-saving changes.');
+    const startAt = starts.length === 1 ? starts[0] : startOccurrence;
+    const endAt = lockedDuration && startAt && session ? sessionEndAfterMove(session, startAt) : ends.length === 1 ? ends[0] : endOccurrence;
+    if (!untimed && (!startAt || !endAt)) throw new Error('Choose which occurrence of the repeated hour you mean.');
+    return { taskId, date, kind: untimed ? 'untimed' : 'timed', placement, startAt, endAt, keepOverlap };
+  }
+  function creationInput(): RecurrenceCreationInput {
+    if (repeat.pattern === 'none') throw new Error('Choose a repeat pattern.');
+    const first = session ? manualInput() : undefined;
+    const actualEnd = lockedDuration && first?.endAt ? toLocalDate(new Date(first.endAt)) : endDate;
+    if (!untimed) {
+      addCalendarDays(date, 0); addCalendarDays(actualEnd, 0);
+      if (actualEnd !== date && actualEnd !== addCalendarDays(date, 1)) throw new Error('Repeating sessions must end on the same day or following day.');
+    }
+    return { ...ids, taskId, startDate: date, pattern: repeat.pattern, weekdays: repeat.weekdays, until: repeat.until || undefined,
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, placement, kind: untimed ? 'untimed' : 'timed',
+      localStartTime: untimed ? undefined : startTime,
+      localEndTime: untimed ? undefined : lockedDuration && first?.endAt ? localClock(first.endAt) : endTime,
+      endDayOffset: untimed ? undefined : actualEnd === date ? 0 : 1, repeated: repeat.repeated, keepOverlap,
+      ...(session ? { convertSessionId: session.id, conversionConfirmed, firstSession: first } : {}) };
+  }
+  let preview: RecurrenceCreationPreview | null = null, previewError = '';
+  if (repeats) { try { preview = previewRecurringSeries(records, creationInput()); } catch (failure) { previewError = failure instanceof Error ? failure.message : 'Complete the schedule.'; } }
   useEffect(() => {
     const element = dialog.current;
     if (element && !element.open) element.showModal();
@@ -43,23 +78,21 @@ export default function SessionDialog({ initialDate, session, onClose, onSaved }
   return <dialog ref={dialog} className="session-dialog" aria-labelledby={titleId} onCancel={onClose}>
     <form onSubmit={event => {
       event.preventDefault();
+      if (submitting.current) return;
+      submitting.current = true;
       try {
-        if (!untimed && (!starts.length || (!lockedDuration && !ends.length))) throw new Error('These local times do not exist. Check the date/time, including daylight-saving changes.');
-        const startAt = starts.length === 1 ? starts[0] : startOccurrence;
-        const endAt = lockedDuration && startAt && session ? sessionEndAfterMove(session, startAt) : ends.length === 1 ? ends[0] : endOccurrence;
-        if (!untimed && (!startAt || !endAt)) throw new Error('Choose which occurrence of the repeated hour you mean.');
-        const input = { taskId, date, kind: untimed ? 'untimed' as const : 'timed' as const, placement, startAt, endAt, keepOverlap };
-        if (session) editSession(session.id, input); else addSession(input);
+        if (repeats) addRecurringSeries(creationInput());
+        else { const input = manualInput(); if (session) editSession(session.id, input); else addSession(input); }
         onSaved(date); onClose();
-      } catch (failure) { setError(failure instanceof Error ? failure.message : 'Could not save session.'); }
+      } catch (failure) { submitting.current = false; setError(failure instanceof Error ? failure.message : 'Could not save session.'); }
     }}>
       <h2 id={titleId}>{session ? 'Edit session' : 'Schedule a task'}</h2>
       <p>Times in {Intl.DateTimeFormat().resolvedOptions().timeZone}. Scheduling a session never completes its task.</p>
-      <label>Task<select required disabled={Boolean(session)} value={taskId} onChange={event => setTaskId(event.target.value)}><option value="" disabled>Choose a task</option>{records.tasks.filter(task => task.status === 'active' || task.id === session?.taskId).map(task => <option key={task.id} value={task.id}>{task.title}</option>)}</select></label>
-      {session && <p>Only this session changes. Its linked task, completion, and tracked time are preserved.</p>}
+      <label>Task<select required disabled={Boolean(session)} value={taskId} onChange={event => { setTaskId(event.target.value); resetConsent(); }}><option value="" disabled>Choose a task</option>{records.tasks.filter(task => task.status === 'active' || task.id === session?.taskId).map(task => <option key={task.id} value={task.id}>{task.title}</option>)}</select></label>
+      {session && <p>{repeats ? 'Conversion creates a new repeating schedule. This session’s completion, notes, and tracked time are preserved in its first occurrence.' : 'Only this session changes. Its linked task, completion, and tracked time are preserved.'}</p>}
       {!session && !records.tasks.some(task => task.status === 'active') && <p><Link to="/tasks" onClick={onClose}>Create or reopen a task first</Link></p>}
-      <label>Date<input type="date" required value={date} onChange={event => { setDate(event.target.value); setEndDate(event.target.value); setStartOccurrence(''); setEndOccurrence(''); }} /></label>
-      <label className="checkbox-field"><input type="checkbox" checked={untimed} onChange={event => setUntimed(event.target.checked)} />Assign to this day without a time</label>
+      <label>Date<input type="date" required value={date} onChange={event => { setDate(event.target.value); setEndDate(event.target.value); setStartOccurrence(''); setEndOccurrence(''); resetConsent(); }} /></label>
+      <label className="checkbox-field"><input type="checkbox" checked={untimed} onChange={event => { setUntimed(event.target.checked); resetConsent(); }} />Assign to this day without a time</label>
       {!untimed && <>
         {session?.kind === 'timed' && <label className="checkbox-field"><input type="checkbox" checked={keepDuration} onChange={event => {
           const selectedStart = starts.length === 1 ? starts[0] : startOccurrence;
@@ -67,19 +100,22 @@ export default function SessionDialog({ initialDate, session, onClose, onSaved }
             const end = sessionEndAfterMove(session, selectedStart);
             setEndDate(toLocalDate(new Date(end))); setEndTime(localClock(end)); setEndOccurrence(end);
           }
-          setKeepDuration(event.target.checked);
+          setKeepDuration(event.target.checked); resetConsent();
         }} />Keep {plannedDurationMinutes(session.startAt, session.endAt)} minute duration when moving</label>}
-        <div className="form-two-columns"><label>Start time<input type="time" required step="60" value={startTime} onChange={event => { setStartTime(event.target.value); setStartOccurrence(''); }} /></label>
-          {!lockedDuration && <label>End time<input type="time" required step="60" value={endTime} onChange={event => { setEndTime(event.target.value); setEndOccurrence(''); }} /></label>}</div>
-        {!lockedDuration && <label>End date<input type="date" required min={date} value={endDate} onChange={event => { setEndDate(event.target.value); setEndOccurrence(''); }} /></label>}
-        {starts.length > 1 && <label>Start hour occurrence<select required value={startOccurrence} onChange={event => setStartOccurrence(event.target.value)}><option value="">Choose occurrence</option>{starts.map(value => <option key={value} value={value}>{occurrenceLabel(value)}</option>)}</select></label>}
-        {!lockedDuration && ends.length > 1 && <label>End hour occurrence<select required value={endOccurrence} onChange={event => setEndOccurrence(event.target.value)}><option value="">Choose occurrence</option>{ends.map(value => <option key={value} value={value}>{occurrenceLabel(value)}</option>)}</select></label>}
+        <div className="form-two-columns"><label>Start time<input type="time" required step="60" value={startTime} onChange={event => { setStartTime(event.target.value); setStartOccurrence(''); resetConsent(); }} /></label>
+          {!lockedDuration && <label>End time<input type="time" required step="60" value={endTime} onChange={event => { setEndTime(event.target.value); setEndOccurrence(''); resetConsent(); }} /></label>}</div>
+        {!lockedDuration && <label>End date<input type="date" required min={date} value={endDate} onChange={event => { setEndDate(event.target.value); setEndOccurrence(''); resetConsent(); }} /></label>}
+        {(!repeats || session) && starts.length > 1 && <label>Start hour occurrence<select required value={startOccurrence} onChange={event => { setStartOccurrence(event.target.value); resetConsent(); }}><option value="">Choose occurrence</option>{starts.map(value => <option key={value} value={value}>{occurrenceLabel(value)}</option>)}</select></label>}
+        {(!repeats || session) && !lockedDuration && ends.length > 1 && <label>End hour occurrence<select required value={endOccurrence} onChange={event => { setEndOccurrence(event.target.value); resetConsent(); }}><option value="">Choose occurrence</option>{ends.map(value => <option key={value} value={value}>{occurrenceLabel(value)}</option>)}</select></label>}
         {lockedDuration && starts.length === 1 && session && <p>Ends {toLocalDate(new Date(sessionEndAfterMove(session, starts[0])))} at {formatTime(sessionEndAfterMove(session, starts[0]))}.</p>}
-        <label className="checkbox-field"><input type="checkbox" checked={keepOverlap} onChange={event => setKeepOverlap(event.target.checked)} />Intentionally keep overlapping activities</label>
+        <label className="checkbox-field"><input type="checkbox" checked={keepOverlap} onChange={event => setKeepOverlap(event.target.checked)} />{repeats ? 'Intentionally keep overlaps found in this eight-week preview' : 'Intentionally keep overlapping activities'}</label>
       </>}
-      <label>Placement<select value={placement} onChange={event => setPlacement(event.target.value as 'fixed' | 'flexible')}><option value="flexible">Flexible work</option><option value="fixed">Fixed commitment</option></select></label>
+      <label>Placement<select value={placement} onChange={event => { setPlacement(event.target.value as 'fixed' | 'flexible'); resetConsent(); }}><option value="flexible">Flexible work</option><option value="fixed">Fixed commitment</option></select></label>
+      <RecurrenceFields value={repeat} onChange={value => { setRepeat(value); resetConsent(); }} startDate={date} timed={!untimed} />
+      {repeats && <RecurrencePreview preview={preview} error={previewError} />}
+      {repeats && session && <label className="checkbox-field"><input type="checkbox" required checked={conversionConfirmed} onChange={event => setConversionConfirmed(event.target.checked)} />Convert this saved session into the first occurrence, preserving its history. The original standalone entry will be replaced.</label>}
       {error && <p className="form-error" role="alert">{error}</p>}
-      <div className="form-actions">{session && <button type="button" className="danger-text" onClick={() => { onClose(); requestSessionDelete(session.id); }}>Delete session</button>}<button type="button" onClick={onClose}>Cancel</button><button className="primary-button" type="submit" disabled={!taskId}>{session ? 'Save changes' : 'Create session'}</button></div>
+      <div className="form-actions">{session && <button type="button" className="danger-text" onClick={() => { onClose(); requestSessionDelete(session.id); }}>Delete session</button>}<button type="button" onClick={onClose}>Cancel</button><button className="primary-button" type="submit" disabled={!taskId}>{repeats ? 'Create repeating schedule' : session ? 'Save changes' : 'Create session'}</button></div>
     </form>
   </dialog>;
 }

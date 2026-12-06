@@ -129,7 +129,7 @@ Persistence tests cover legacy migration without writes, retained original bytes
 
 Run `npm test`, `npm run lint`, `npm run build`, and `npm run build:pages` from `frontend`. No migration is deployed automatically.
 
-Remaining mutation work requires another reviewed increment: occurrence actions/scopes, historical protection during actual series mutations, explicit Pause/End/Resume semantics, conflict handling, and recurrence editors. Existing standalone save failures retain the established memory-only warning behavior; future multi-record recurrence commands must persist a validated full snapshot before publishing a successful change. Backup file size remains limited to 5 MB; retaining old storage values/journals consumes additional browser quota.
+Remaining mutation work requires another reviewed increment: occurrence actions/scopes, historical protection during actual series mutations, explicit Pause/End/Resume semantics, conflict handling, and recurrence editors. The fourth increment below replaces the earlier memory-only calendar save behavior with persist-before-publish commands for both standalone and recurring mutations. Backup file size remains limited to 5 MB; retaining old storage values/journals consumes additional browser quota.
 
 ## Third increment: read-only weekly resolution and Planner integration
 
@@ -161,10 +161,42 @@ The resolver has no storage imports or reads/writes and never appends generated 
 
 The current UI displays the device timezone; it does not add an arbitrary display-timezone selector. Resolution reads that timezone's local boundaries on the next render, but no new OS-timezone/midnight listener is introduced. All saved overrides are scanned by destination; indexing and profiling very large histories are future work. Native timezone data remains the authority for historical/future offsets.
 
-Manual session controls remain unchanged and operate only on standalone records. Their existing mutation-time overlap checks still consider stored sessions, not generated recurrence; derived overlaps are laid out visually without moving activities. Integrating recurrence-aware conflict checks belongs with a separately reviewed mutation increment. Recurrence creation, editing scopes, completion/skip/delete handlers, and explicit Pause/End/Resume controls remain unavailable. Task completion never suppresses series.
+Manual session controls remain unchanged and operate only on standalone records. The fourth increment below adds recurrence-aware conflict checks and creation. Derived overlaps remain laid out visually without moving activities. Recurrence editing scopes, completion/skip/delete handlers, and explicit Pause/End/Resume controls remain unavailable. Task completion never suppresses series.
 
 ### Verification
 
 `tests/resolvedCalendar.test.ts` covers daily/weekly/selected weekdays, timed and untimed activities, opposite timezone offsets, both overnight week edges, cross-week/year moves, closed revision snapshots, skipped/deleted/completed/missed exceptions, origin guards, duplicate prevention, overlap lanes, ordinary-session regressions, revision boundaries, gap notices, repeated hours, stable refresh/navigation identities, task completion independence, and zero storage access from the selector. Existing tests still run in UTC, Toronto, and Berlin.
 
 Isolated Chrome checks seed a valid v2 fixture and verify rendered cards/rows, moved/skipped/deleted exceptions, absent mutation controls, manual completion retaining definitions, exact zero writes and unchanged storage bytes during week navigation, reload stability, 25-hour DST geometry, visible missing-time notices, both themes, and narrow viewport sizing. Existing calendar/theme/storage browser checks also pass. No user's real browser profile or hosted data is touched. Run tests, lint, standard build, and Pages build before review; do not commit, push, merge, or deploy automatically.
+
+## Fourth increment: creation and bounded conflict validation
+
+### Commands and UI
+
+`types/recurrenceCreation.ts` describes form selections, creation commands, and disposable previews. `utils/recurrenceCreation.ts` builds one series and one initial revision using the existing recurrence contracts and validator. It reuses `expandRecurrence`; no second cadence algorithm or schema migration is introduced. Tasks can create an untimed repeating assignment with their new task in one command. The existing Planner session dialog can link a timed or untimed repeating schedule to an existing active task. Every week uses the selected first date's weekday; selected weekdays use ISO Monday through Sunday. Until dates are inclusive and optional.
+
+Rules capture the creating browser's IANA timezone. Timed rules store wall-clock start/end and a same-day or following-day offset, preserving the existing maximum 24-hour wall duration. Missing local endpoints omit an occurrence with visible preview/calendar notices. The form explicitly selects earlier/later for repeated hours. Actual elapsed duration can change across DST. Untimed dates retain civil-date semantics. Preferences remain advisory, and fixed/flexible activities are never moved automatically.
+
+New definitions appear immediately through the existing weekly resolver. They do not add rows to standalone sessions. Task completion does not end, pause, or hide a series. Task cards show how many schedules are linked; generated occurrences and saved overrides remain read-only, with no occurrence mutation handlers.
+
+Selecting a repeat pattern while editing a standalone session requires explicit conversion confirmation. The command removes only that standalone entry and saves its first occurrence as a replacement override, preserving completion, finalization, notes, tracking, and saved title/category. Known compatibility ID references are remapped to the stable occurrence ID. The new identity is based on the new series ID and original first date, never its later destination. Conversion cannot leave both a standalone row and its generated counterpart. A completed task may retain/convert its existing session without reopening the task. Existing manual sessions never convert automatically.
+
+### Conflict query and bounded preview
+
+`utils/schedulingConflicts.ts` obtains existing logical activities from `resolveCalendarWeek`, deduplicating across the weeks intersecting the candidate interval. This reuses the resolver's single expansion and override-precedence path, including destinations moved from outside the requested source week. Deleted and skipped occurrences do not occupy time. Completed records still occupy their historical interval. Resolution errors and identity collisions block validation rather than silently ignoring potentially occupied time.
+
+Half-open timestamp intersection is independent of visual overlap lanes. Both ordinary manual creation/editing and new recurrence use this query; editing excludes the old standalone interval. Explicit overlap consent keeps conflicts without classifying them as compatible or changing other records.
+
+The recurrence preview checks exactly **56 source civil dates beginning on the selected first date**, subject to an earlier inclusive until date. Overnight tails of those occurrences are checked completely, even after the final source date. It does not check unlimited future dates. The UI always states that later occurrences may conflict and lists overlap pairs and local-time notices. Previews perform no writes. Submission rebuilds and validates the candidate against the provider's latest state rather than trusting a previously rendered preview.
+
+### Atomic publication and persistence
+
+`utils/calendarCommit.ts` validates a complete v2 snapshot, recovers any pending restore journal, then performs the single calendar-key write before returning state for React publication. Task-plus-series creation, explicit conversion, and existing standalone commands share this boundary. Failed validation or a failed atomic localStorage write leaves provider records unchanged and shows an error; forms stay available for retry/cancel. Protected malformed calendars block mutations until a valid explicit restore. Preferences retain their separate existing save behavior.
+
+Stable command IDs plus duplicate-ID validation prevent repeated creation requests. Only series/revisions and intentional override snapshots are persisted. Existing records, legacy v1 bytes, backup versions, and restore journals retain their existing representations. New definitions and conversion history participate in v2 backup/restore without special handling. Cross-tab stale writes remain possible: this localStorage boundary is not a database transaction or a cross-tab lock.
+
+### Verification and remaining limits
+
+`tests/recurrenceCreation.test.ts` covers patterns, inclusive endings, the eight-week bound, timed/untimed generation, standalone/generated/moved conflicts, deletion/skip exclusion, interval boundaries, overnight/DST behavior, explicit conversion/history, duplicate requests, failed-save atomicity, refresh, backup round-trips, retained legacy bytes, and task-completion independence. All tests run in UTC, Toronto, and Berlin. Isolated Chrome checks exercise real forms, conflict errors with no writes, conversion without duplication, quota failures, reload/navigation, and narrow modal sizing, alongside existing manual editing/rendering/storage regressions.
+
+Series editing scopes, occurrence completion/skip/deletion, and explicit Pause/End/Resume remain deferred. A newly created series cannot yet be changed through the UI; this is stated before creation. No monthly/count-based recurrence, multi-day spans, timezone picker, background conflict checking, cross-tab coordination, backend, or AI is added. Large collections may make synchronous previews expensive; current work is bounded by eight source weeks and scans saved overrides by destination. Future optimization should preserve the resolver as the single source of expansion/override semantics.

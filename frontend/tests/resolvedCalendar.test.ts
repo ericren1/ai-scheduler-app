@@ -129,7 +129,7 @@ test('skipped/deleted exceptions leave ordinary slots empty while completion and
 test('standalone sessions, skipped manual history, events and overlap lane positioning stay functional', () => {
   const source = state(); addSeries(source, 'daily', timed);
   source.sessions = [createSession(source, 'manual', { taskId: 'manual-task', date: '2026-11-23', kind: 'timed', placement: 'fixed',
-    startAt: new Date(2026, 10, 23, 10, 30).toISOString(), endAt: new Date(2026, 10, 23, 11, 30).toISOString() }),
+    startAt: new Date(2026, 10, 23, 10, 30).toISOString(), endAt: new Date(2026, 10, 23, 11, 30).toISOString(), keepOverlap: true }),
   { ...createSession(source, 'skipped-manual', { taskId: 'manual-task', date: '2026-11-24', kind: 'untimed', placement: 'flexible' }), status: 'skipped' }];
   source.events = [{ id: 'all-day', title: 'Day off', kind: 'all-day', startDate: '2026-11-23', endDateExclusive: '2026-11-24', commitment: 'fixed' }];
   const view = resolveCalendarWeek(source, '2026-11-23');

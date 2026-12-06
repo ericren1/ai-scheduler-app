@@ -1,10 +1,12 @@
 import { createContext, useContext } from 'react';
 import type { PersonalCalendarState } from '../types/calendarPersistence.ts';
 import type { SessionInput } from '../utils/manualScheduler.ts';
+import type { RecurrenceCreationInput } from '../types/recurrenceCreation.ts';
 
 export const CalendarContext = createContext<{
   records: PersonalCalendarState; warning: string;
-  addTask: (title: string, categoryId: string) => void;
+  addTask: (title: string, categoryId: string, recurrence?: Omit<RecurrenceCreationInput, 'taskId'> & { taskId: string }) => void;
+  addRecurringSeries: (input: RecurrenceCreationInput) => void;
   addSession: (input: SessionInput) => void;
   completeSession: (id: string, completed: boolean) => void;
   editSession: (id: string, input: SessionInput) => void;

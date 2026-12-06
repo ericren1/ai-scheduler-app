@@ -1,7 +1,7 @@
 import type { ScheduledSession, Task } from '../types/calendar.ts';
 import type { CalendarRecords } from './calendarView.ts';
 import { addCalendarDays, plannedDurationMinutes, toLocalDate } from './calendarDate.ts';
-import { getTimedActivities } from './calendarView.ts';
+import { findSchedulingConflicts, requireOverlapConsent } from './schedulingConflicts.ts';
 
 /** Returns every valid instant for a local input, including both fall-back occurrences. */
 export function localTimeChoices(date: string, time: string): string[] {
@@ -42,8 +42,7 @@ export function createSession(records: CalendarRecords, id: string, input: Sessi
   const start = Date.parse(input.startAt), end = Date.parse(input.endAt);
   if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) throw new Error('End must be after start.');
   if (toLocalDate(new Date(start)) !== input.date) throw new Error('Start time must match the selected date.');
-  const overlaps = getTimedActivities(records).filter(item => Date.parse(item.startAt) < end && Date.parse(item.endAt) > start);
-  if (overlaps.length && !input.keepOverlap) throw new Error(`Overlaps ${overlaps.map(item => item.title).join(', ')}. Change the times or explicitly keep the overlap.`);
+  requireOverlapConsent(findSchedulingConflicts(records, [{ id, startAt: input.startAt, endAt: input.endAt }]), input.keepOverlap);
   return { ...base, kind: 'timed', startAt: new Date(start).toISOString(), endAt: new Date(end).toISOString() };
 }
 
