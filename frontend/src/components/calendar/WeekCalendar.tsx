@@ -6,10 +6,13 @@ import CalendarDateRows from './CalendarDateRows.tsx';
 import DayColumn from './DayColumn.tsx';
 import type { SchedulingPreferences } from '../../types/preferences.ts';
 import { positionScheduleBands } from '../../utils/dailySchedule.ts';
+import type { CalendarResolutionIssue, ResolvedCalendarSession } from '../../types/calendarResolved.ts';
+import RecurrenceNotices from './RecurrenceNotices.tsx';
 
-export default function WeekCalendar({ week, records, startHour, endHour, pixelsPerHour = 60, onSessionEdited, schedulePreferences }: {
+export default function WeekCalendar({ week, records, startHour, endHour, pixelsPerHour = 60, onSessionEdited, schedulePreferences, recurrenceIssues = [], skippedOccurrences = [] }: {
   week: LocalDate; records: CalendarRecords; startHour: number; endHour: number; pixelsPerHour?: number; onSessionEdited?: (date: string) => void;
   schedulePreferences?: SchedulingPreferences;
+  recurrenceIssues?: readonly CalendarResolutionIssue[]; skippedOccurrences?: readonly ResolvedCalendarSession[];
 }) {
   const dates = getWeekDates(week);
   const timed = getTimedActivities(records);
@@ -17,6 +20,7 @@ export default function WeekCalendar({ week, records, startHour, endHour, pixels
   const sharedAxis = canShareTimeAxis(layouts.map(layout => layout.window));
   const timelineHeight = Math.max(...layouts.map(layout => layout.window.height), 48);
   return <div className="calendar-scroll" tabIndex={0} role="region" aria-label="Weekly calendar, scroll for more days and hours">
+    <RecurrenceNotices issues={recurrenceIssues} skipped={skippedOccurrences} />
     <div className={`calendar-sheet ${sharedAxis ? '' : 'calendar-local-axes'}`}>
       <div className="calendar-header-row"><div className="calendar-corner" aria-hidden="true">Week</div>
       <div className="calendar-seven-columns calendar-day-headers">

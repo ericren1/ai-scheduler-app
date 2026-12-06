@@ -35,6 +35,14 @@ function wallClock(value: number, format: Intl.DateTimeFormat): string {
   return `${parts.year.padStart(4, '0')}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}:${parts.second}`;
 }
 
+/** Convert an instant to a civil date in an explicit zone, never the device zone. */
+export function dateInTimeZone(instant: number, timeZone: string): LocalDate {
+  if (!Number.isFinite(instant) || !Number.isFinite(new Date(instant).getTime())) throw new RangeError('Expected a valid instant.');
+  const date = wallClock(instant, formatter(timeZone)).slice(0, 10);
+  addCalendarDays(date, 0);
+  return date;
+}
+
 /** Nearby offsets are shared by all minute-level resolutions for this source date. */
 function offsets(date: LocalDate, timeZone: string, format: Intl.DateTimeFormat): readonly number[] {
   const key = `${timeZone}:${date}`;

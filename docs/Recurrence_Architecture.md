@@ -4,7 +4,7 @@
 
 This increment is developed on `feature/recurring-tasks-sessions`, created from clean `main` after fetching and confirming synchronization at `5e9a3d7`. It adds contracts, stable identities, explicit-zone time resolution, bounded expansion, and automated tests only.
 
-The first increment left application components/providers, storage, backup format, and existing calendar entities untouched. Its pure expansion/identity/timezone foundations still do not access localStorage. The separately approved second increment integrates recurrence validation and preservation into storage/backups/provider state, as described below. Existing task/session editors, Planner rendering, routes, and deployment remain unchanged. Recurrence is not yet an available calendar feature.
+The first increment left application components/providers, storage, backup format, and existing calendar entities untouched. Its pure expansion/identity/timezone foundations still do not access localStorage. The second increment integrates recurrence preservation into storage/backups/provider state. The third increment below adds read-only weekly rendering. Existing task/session editors, routes, persistence format, and deployment remain unchanged by that rendering increment. Recurrence creation and mutation controls are still deferred.
 
 The user's approved adjustment overrides the earlier planning proposal: **task completion must never pause or end recurrence automatically**. Pause and End will be explicit series actions in a later increment. Expansion takes no task-status input. It never infers task completion, session completion, actual tracked time, missed work, or catch-up work.
 
@@ -23,7 +23,7 @@ Monthly patterns, count-based endings, and multi-day spans are rejected at runti
 
 `RecurringSeries` contains stable series/task IDs. Multiple series can link to one canonical task. `RecurrenceRevision` contains a series reference, rule revision, activity template, and an effective original-date interval `[effectiveFrom, effectiveUntil)`. `effectiveFrom` must not precede the rule anchor. Templates carry only title, category, and notes; generation explicitly copies these fields and does not spread arbitrary metadata into a session.
 
-`GeneratedOccurrence` remains compatible with `ScheduledSession`, adding required series/original-date identity and rule provenance. Every generated record begins `planned`, `finalized: false`, with unknown actual tracked time. The `OccurrenceOverride` contract reserves either a full generated-session replacement snapshot or a deletion marker. Applying overrides, recording outcomes, merging revisions, history protection, and pause/end behavior are not implemented here; persisting validated existing snapshots is part of the second increment.
+`GeneratedOccurrence` remains compatible with `ScheduledSession`, adding required series/original-date identity and rule provenance. Every generated record begins `planned`, `finalized: false`, with unknown actual tracked time. The `OccurrenceOverride` contract reserves either a full generated-session replacement snapshot or a deletion marker. The second increment persists existing snapshots; the third applies them when rendering. Commands for outcomes, scoped edits, history protection during mutations, and pause/end behavior remain deferred.
 
 These are plain serializable DTOs. A later Spring Boot/PostgreSQL implementation can store series/revisions/overrides separately and enforce uniqueness on `(series_id, original_occurrence_date)`. No React state, JavaScript Date objects, or browser storage objects appear in the domain contracts.
 
@@ -74,7 +74,7 @@ Expansion intersects the request with the rule anchor, revision interval, and in
 
 The inclusive recurrence end constrains **start dates**: an overnight occurrence starting on the final allowed date may end the next morning. A returned overnight occurrence may also end outside the requested source-date range.
 
-A later display adapter must convert a displayed week to the series timezone, include preceding source dates for overnight intersections, merge non-overlapping revisions, apply overrides, include moved destinations from outside the original range, and deduplicate stable IDs. Those operations are intentionally not hidden inside this source-date foundation API.
+The display adapter described below converts a displayed week to the series timezone, includes preceding source dates for overnight intersections, merges non-overlapping revisions, applies overrides, includes moved destinations from outside the original range, and deduplicates stable IDs. Those operations remain separate from this source-date foundation API.
 
 ## Verification and next boundaries
 
@@ -88,15 +88,14 @@ node --experimental-strip-types --test tests/recurrence.test.ts tests/zonedDateT
 
 Then run `npm test`, `npm run lint`, and `npm run build`. Build type-checking includes the new tests. Browser UI checks are not required for this unconnected foundation increment; they become necessary when editors/Planner consume it.
 
-Still deferred and requiring separate implementation/review:
+After the third increment, these commands still require separate implementation/review:
 
-- Planner/editor integration of the versioned storage and backup migration implemented below.
+- Recurrence creation and editor integration.
 - Pause/End/Resume commands and their effective-date/history semantics, always independent of task completion.
-- Scoped edits, protected historical outcomes, completion snapshots, skip actions, deletion tombstones, and actual override application.
-- Multi-revision orchestration, duplicate prevention across revisions, and moved-occurrence lookup.
-- Display-zone range selection, conflict validation, accessible recurrence controls, and visible issue presentation.
+- Scoped edits, protected historical outcomes during mutations, and new completion/skip/deletion commands.
+- Conflict validation against derived occurrences and accessible recurrence controls.
 
-Do not pass generated records into existing standalone session arrays or action handlers: occurrence snapshots must be stored as explicit overrides, and current editor actions still assume a standalone session. No automatic commits, pushes, merges, deployment, or Planner/editor integration are authorized.
+Do not pass generated records into existing standalone session arrays or action handlers: occurrence snapshots must be stored as explicit overrides, and current editor actions still assume a standalone session. Rendering now guards those actions explicitly. No automatic commits, pushes, merges, deployment, or recurrence editor integration are authorized.
 
 ## Second increment: persistence and backup migration
 
@@ -120,7 +119,7 @@ The existing v1 localStorage value remains at `personal-hub.calendar.v1`. The cu
 
 ### Backup and recovery
 
-New JSON exports have top-level/calendar version 2, including complete recurrence collections. Both v1 and v2 imports are accepted, require matching top-level/calendar versions, and normalize to validated v2 before a confirmed write. Schedule/preferences remain version 1; appearance, dev samples, and view state remain excluded. Restore previews show series/exception counts and warn that Planner recurrence display is not yet available.
+New JSON exports have top-level/calendar version 2, including complete recurrence collections. Both v1 and v2 imports are accepted, require matching top-level/calendar versions, and normalize to validated v2 before a confirmed write. Schedule/preferences remain version 1; appearance, dev samples, and view state remain excluded. Restore previews show series/exception counts; with the third increment, they explain that occurrences display read-only.
 
 The existing restore journal key is retained, with payload version 2 targeting the new calendar key and schedule. Version 1 journals still restore the original calendar key and schedule. New journal/rollback operations never modify the retained v1 calendar. A failed first restore removes its partial v2 value so valid original v1 remains loadable. Failed rollback retains recovery information for retry, as before. No cross-tab locking or cloud transaction guarantees are introduced.
 
@@ -130,4 +129,42 @@ Persistence tests cover legacy migration without writes, retained original bytes
 
 Run `npm test`, `npm run lint`, `npm run build`, and `npm run build:pages` from `frontend`. No migration is deployed automatically.
 
-Remaining work requires another reviewed increment: generated-view integration, moved override resolution, occurrence actions/scopes, historical protection during actual series mutations, explicit Pause/End/Resume semantics, conflict handling, and recurrence editors. Existing standalone save failures retain the established memory-only warning behavior; future multi-record recurrence commands must persist a validated full snapshot before publishing a successful change. Backup file size remains limited to 5 MB; retaining old storage values/journals consumes additional browser quota.
+Remaining mutation work requires another reviewed increment: occurrence actions/scopes, historical protection during actual series mutations, explicit Pause/End/Resume semantics, conflict handling, and recurrence editors. Existing standalone save failures retain the established memory-only warning behavior; future multi-record recurrence commands must persist a validated full snapshot before publishing a successful change. Backup file size remains limited to 5 MB; retaining old storage values/journals consumes additional browser quota.
+
+## Third increment: read-only weekly resolution and Planner integration
+
+### Data path
+
+`CalendarProvider` continues to own only canonical stored state. `PlannerPage` calls the pure `resolveCalendarWeek(personalRecords, week)` selector from `utils/resolvedCalendar.ts` for the current render. The result feeds both `WeekCalendar` and the unscheduled-task selector. Development fixtures bypass recurrence resolution and remain isolated previews. The Tasks page still lists stored standalone sessions; expanding its history is outside this increment.
+
+The resolver determines the device-local week interval with existing `localMidnight`/civil-date helpers. For each timed rule revision, `dateInTimeZone` converts the display interval's first and last included instants to source-zone civil dates. One preceding source date covers overnight starts. The resolver calls the existing `expandRecurrence` with those bounded dates; it does not implement another cadence algorithm. Final timed inclusion uses half-open instant intersection, so cross-week segments retain their full original timestamps and are clipped by the existing grid geometry. Untimed activities remain on their literal civil date, without shifting them to another day when the source/display zones differ.
+
+Existing expansion rules, inclusive until dates, revision effective windows, exclusions, DST endpoint resolution, category lookup, elapsed-time axes, shared/per-day hour labels, and overlap lanes are reused. A visible week usually requires roughly 8–10 source dates per timed revision. Historical navigation before the supported recurrence epoch produces no generated records and does not change storage.
+
+### Merge and precedence
+
+The resolver first selects intersecting standalone sessions, then expands applicable revisions, suppresses any base ID present in the full override map, and finally includes replacement snapshots by their actual destination. This independent destination lookup finds occurrences moved from outside the original week and retained snapshots outside a now-closed source revision. Deleted markers suppress their base forever without a visible scheduled card. Original IDs, UTC endpoints, original dates, saved titles/categories, notes, outcomes, finalization, and actual tracked time remain unchanged.
+
+Skipped recurring snapshots are returned separately as `skippedOccurrences`. A compact native disclosure shows their read-only history; they do not occupy ordinary timed/untimed slots. Completed, partial, in-progress, and missed snapshots remain ordinary read-only history with their saved statuses. Existing standalone skipped records retain their previous behavior. An active task with only skipped/deleted recurrence this week has no ordinary resolved assignment and may appear in the unscheduled panel.
+
+Maps deduplicate occurrence IDs. Canonical standalone IDs are reserved even outside the current week; an imported collision never authorizes a generated mutation or overwrites a stored record. The duplicate generated record is suppressed and an explicit calendar notice reports the problem. Valid v2 snapshots already prevent conflicting revision ranges and standalone/override collisions; this is an additional view boundary safeguard, not an automatic data repair.
+
+### Read-only provenance and accessibility
+
+`types/calendarResolved.ts` adds view-only `viewOrigin: standalone | generated | override` to resolved sessions. The stored model is unchanged. `ActivityCard` and `CalendarDateRows` use explicit origin/identity guards plus canonical stored membership before offering standalone controls. Recurrence snapshots and generated occurrences cannot receive Edit/Delete/Complete controls even when an ID resembles a physical session ID. Native timed-card details explain Read-only; untimed cards have a visible Read-only label. No recurrence frequency badges or summaries are added to cards/popovers.
+
+`RecurrenceNotices` exposes source-zone DST issues and skipped history using keyboard-operable native details, focusable scrollable lists, semantic theme tokens, and bounded list height. An overridden/deleted gap produces no obsolete warning at its old location. Padding-only issues outside the source dates intersecting the display week are filtered. Source-zone date context remains explicit in gap messages when it differs from the display zone.
+
+### Persistence invariants and limitations
+
+The resolver has no storage imports or reads/writes and never appends generated rows to provider state. Only the current resolved week is derived; views are not accumulated in React state. Existing explicit-zone formatter/offset caches are bounded. Week navigation, expanded notices, and read-only inspection do not grow saved JSON or write localStorage. Backups continue to use canonical provider state, never this derived view. New derived data must not be passed to storage or backup constructors in future code.
+
+The current UI displays the device timezone; it does not add an arbitrary display-timezone selector. Resolution reads that timezone's local boundaries on the next render, but no new OS-timezone/midnight listener is introduced. All saved overrides are scanned by destination; indexing and profiling very large histories are future work. Native timezone data remains the authority for historical/future offsets.
+
+Manual session controls remain unchanged and operate only on standalone records. Their existing mutation-time overlap checks still consider stored sessions, not generated recurrence; derived overlaps are laid out visually without moving activities. Integrating recurrence-aware conflict checks belongs with a separately reviewed mutation increment. Recurrence creation, editing scopes, completion/skip/delete handlers, and explicit Pause/End/Resume controls remain unavailable. Task completion never suppresses series.
+
+### Verification
+
+`tests/resolvedCalendar.test.ts` covers daily/weekly/selected weekdays, timed and untimed activities, opposite timezone offsets, both overnight week edges, cross-week/year moves, closed revision snapshots, skipped/deleted/completed/missed exceptions, origin guards, duplicate prevention, overlap lanes, ordinary-session regressions, revision boundaries, gap notices, repeated hours, stable refresh/navigation identities, task completion independence, and zero storage access from the selector. Existing tests still run in UTC, Toronto, and Berlin.
+
+Isolated Chrome checks seed a valid v2 fixture and verify rendered cards/rows, moved/skipped/deleted exceptions, absent mutation controls, manual completion retaining definitions, exact zero writes and unchanged storage bytes during week navigation, reload stability, 25-hour DST geometry, visible missing-time notices, both themes, and narrow viewport sizing. Existing calendar/theme/storage browser checks also pass. No user's real browser profile or hosted data is touched. Run tests, lint, standard build, and Pages build before review; do not commit, push, merge, or deploy automatically.

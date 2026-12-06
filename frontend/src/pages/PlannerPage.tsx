@@ -12,6 +12,7 @@ import ThemePalette from '../components/calendar/ThemePalette.tsx';
 import Icon from '../components/ui/Icon.tsx';
 import '../components/calendar/calendar.css';
 import { useSchedulingPreferences } from '../state/SchedulingPreferencesContext.ts';
+import { resolveCalendarWeek } from '../utils/resolvedCalendar.ts';
 
 // Canonical mock collections are passed down; only view preferences live in state.
 // Vite removes this import and the realistic fixtures entirely in production builds.
@@ -21,13 +22,14 @@ export default function PlannerPage() {
   const { records: personalRecords, warning } = useCalendar();
   const { preferences } = useSchedulingPreferences();
   const [preview, setPreview] = useState<CalendarRecords | null>(null);
-  const records = preview ?? personalRecords;
   const [creationDate, setCreationDate] = useState<string | null>(null);
   const [sampleLabel, setSampleLabel] = useState('My calendar');
   const [week, setWeek] = useState(() => startOfWeek(toLocalDate(new Date())));
   const [panelOpen, setPanelOpen] = useState(false);
   const [hours, setHours] = useState({ start: 6, end: 23 });
   const [showGuidance, setShowGuidance] = useState(true);
+  const resolved = preview ? null : resolveCalendarWeek(personalRecords, week);
+  const records = preview ?? resolved!.records;
   return <div className="planner">
     <PlannerToolbar week={week} onWeekChange={setWeek} panelOpen={panelOpen} onTogglePanel={() => setPanelOpen(open => !open)}
       startHour={hours.start} endHour={hours.end} onHoursChange={(start, end) => setHours({ start, end })}
@@ -43,7 +45,8 @@ export default function PlannerPage() {
     {!preview && !personalRecords.tasks.length && <p className="planner-empty-hint"><Link to="/tasks">Add your first task</Link>, then choose New session to place it in your calendar. Saved on this browser only.</p>}
     <div className="planner-workspace">
       {panelOpen && <UnscheduledTasksPanel tasks={unscheduledTasks(records, week)} onClose={() => setPanelOpen(false)} />}
-      <WeekCalendar week={week} records={records} startHour={hours.start} endHour={hours.end} onSessionEdited={date => setWeek(startOfWeek(date))} schedulePreferences={!preview && showGuidance ? preferences : undefined} />
+      <WeekCalendar week={week} records={records} startHour={hours.start} endHour={hours.end} onSessionEdited={date => setWeek(startOfWeek(date))} schedulePreferences={!preview && showGuidance ? preferences : undefined}
+        recurrenceIssues={resolved?.issues} skippedOccurrences={resolved?.skippedOccurrences} />
     </div>
     <ThemePalette />
     {creationDate && <SessionDialog initialDate={creationDate} onClose={() => setCreationDate(null)} onSaved={date => setWeek(startOfWeek(date))} />}

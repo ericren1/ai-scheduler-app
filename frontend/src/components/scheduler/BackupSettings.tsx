@@ -66,7 +66,7 @@ export default function BackupSettings({ onRestored }: { onRestored: () => void 
           <div><dt>Schedule preferences</dt><dd>Replace defaults and all overrides</dd></div>
           <div><dt>Original timezone</dt><dd>{preview.backup.timeZone}</dd></div></dl>
         <p>Timed sessions keep their exact instants and display in {localZone}. Untimed dates and preference clock times stay as written.{preview.backup.timeZone !== localZone && ' This backup was created in a different timezone; review your schedule after restoring.'}</p>
-        {(preview.records.recurrence.series.length > 0 || records.recurrence.series.length > 0) && <p>Recurring definitions and exceptions will also be replaced. They are preserved in storage and backups; displaying recurring schedules in Planner is not available yet.</p>}
+        {(preview.records.recurrence.series.length > 0 || records.recurrence.series.length > 0) && <p>Recurring definitions and exceptions will also be replaced. Their occurrences appear read-only in Planner; recurrence changes are not available yet.</p>}
         <label className="checkbox-field"><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />Replace my current tasks, sessions, and schedule preferences with this backup</label>
         <div className="form-actions"><button type="button" onClick={() => { setPreview(null); setConfirmed(false); setError(''); fileInput.current?.focus(); }}>Cancel restore</button>
           <button type="button" className="primary-button" disabled={!confirmed} onClick={() => {
