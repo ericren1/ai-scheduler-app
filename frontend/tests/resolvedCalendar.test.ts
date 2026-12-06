@@ -4,7 +4,7 @@ import type { PersonalCalendarState } from '../src/types/calendarPersistence.ts'
 import type { GeneratedOccurrence, RecurrenceRevision, SupportedRecurrenceRule } from '../src/types/recurrence.ts';
 import { emptyPersonalCalendar } from '../src/utils/calendarMigration.ts';
 import { createTask, createSession } from '../src/utils/manualScheduler.ts';
-import { resolveCalendarWeek, canMutateStandaloneSession, isReadOnlyOccurrence } from '../src/utils/resolvedCalendar.ts';
+import { resolveCalendarWeek, canMutateStandaloneSession, isDerivedOccurrence } from '../src/utils/resolvedCalendar.ts';
 import { activitiesForDate, categoryColor, getTimedActivities, layoutDay, unscheduledTasks } from '../src/utils/calendarView.ts';
 import { addCalendarDays, getSessionPosition, plannedDurationMinutes, toLocalDate } from '../src/utils/calendarDate.ts';
 import { expandRecurrence } from '../src/utils/recurrence.ts';
@@ -147,7 +147,7 @@ test('origin guards deny all generated/override mutations even when given collid
   const source = state(); addSeries(source, 'daily');
   const generated = resolveCalendarWeek(source, '2026-11-23').records.sessions[0];
   const fakeStored = [{ ...generated }];
-  assert.equal(isReadOnlyOccurrence(generated), true);
+  assert.equal(isDerivedOccurrence(generated), true);
   assert.equal(canMutateStandaloneSession(generated, fakeStored), false);
   assert.equal(canMutateStandaloneSession({ ...generated, viewOrigin: 'override' }, fakeStored), false);
   assert.equal(canMutateStandaloneSession({ ...generated, viewOrigin: 'standalone' }, fakeStored), false); // Identity metadata is also protected.

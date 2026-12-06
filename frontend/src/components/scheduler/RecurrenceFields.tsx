@@ -18,7 +18,7 @@ export default function RecurrenceFields({ value, onChange, startDate, timed = f
     {value.pattern !== 'none' && <>
       <label>Repeat until (optional)<input type="date" min={startDate || undefined} value={value.until} onChange={event => onChange({ ...value, until: event.target.value })} /></label>
       {timed && <label>When a clock hour repeats<select value={value.repeated} onChange={event => onChange({ ...value, repeated: event.target.value as RepeatSelection['repeated'] })}><option value="earlier">Use the earlier occurrence</option><option value="later">Use the later occurrence</option></select></label>}
-      <p className="preference-note">Repeating occurrences are read-only for now.{timed && ' Missing local times are omitted with a calendar notice; local start and end times stay consistent across daylight-saving changes.'}</p>
+      <p className="preference-note">Individual occurrences can be changed in Planner. Series editing is not available.{timed && ' Missing local times are omitted with a calendar notice; local start and end times stay consistent across daylight-saving changes.'}</p>
     </>}
   </div>;
 }

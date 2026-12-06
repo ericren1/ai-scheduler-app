@@ -45,7 +45,7 @@ export default function AppLayout() {
             </NavLink>
           ))}
         </nav>
-        {sidebarOpen && <div className="sidebar-footer"><span className="workspace-avatar" aria-hidden="true">P</span><div>Personal workspace<small>Stored on this device</small></div></div>}
+        {sidebarOpen && <div className="sidebar-footer"><span className="local-storage-mark" aria-hidden="true" /><div>Local workspace<small>Back up your data in Settings</small></div></div>}
       </aside>
 
       <div className="main-area">

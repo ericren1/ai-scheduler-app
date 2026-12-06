@@ -8,7 +8,6 @@ import type { CalendarRecords } from '../utils/calendarView.ts';
 import PlannerToolbar from '../components/calendar/PlannerToolbar.tsx';
 import UnscheduledTasksPanel from '../components/calendar/UnscheduledTasksPanel.tsx';
 import WeekCalendar from '../components/calendar/WeekCalendar.tsx';
-import ThemePalette from '../components/calendar/ThemePalette.tsx';
 import Icon from '../components/ui/Icon.tsx';
 import '../components/calendar/calendar.css';
 import { useSchedulingPreferences } from '../state/SchedulingPreferencesContext.ts';
@@ -48,7 +47,6 @@ export default function PlannerPage() {
       <WeekCalendar week={week} records={records} startHour={hours.start} endHour={hours.end} onSessionEdited={date => setWeek(startOfWeek(date))} schedulePreferences={!preview && showGuidance ? preferences : undefined}
         recurrenceIssues={resolved?.issues} skippedOccurrences={resolved?.skippedOccurrences} />
     </div>
-    <ThemePalette />
     {creationDate && <SessionDialog initialDate={creationDate} onClose={() => setCreationDate(null)} onSaved={date => setWeek(startOfWeek(date))} />}
   </div>;
 }

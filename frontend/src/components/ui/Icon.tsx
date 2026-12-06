@@ -1,4 +1,9 @@
 const paths = {
+  check: 'm5 12 4 4L19 6',
+  reopen: 'M3 10a9 9 0 1 1 2 8M3 4v6h6',
+  edit: 'm15 5 4 4M4 20l4-1L21 6l-4-4L4 15Z',
+  skip: 'm5 4 12 8L5 20ZM19 4v16',
+  trash: 'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7',
   close: 'm6 6 12 12M6 18 18 6',
   plus: 'M12 5v14M5 12h14',
   search: 'M21 21l-5-5M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0Z',

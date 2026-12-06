@@ -10,13 +10,13 @@ export function calendarSessionOrigin(value: { id: string }): CalendarSessionOri
   return undefined;
 }
 
-export function isReadOnlyOccurrence(value: { id: string }): boolean {
+export function isDerivedOccurrence(value: { id: string }): boolean {
   return ('viewOrigin' in value && value.viewOrigin !== 'standalone') || 'recurrenceSeriesId' in value;
 }
 
 /** Fail closed for derived records, even if an imported standalone ID collides. */
 export function canMutateStandaloneSession<T extends { id: string }>(value: T, stored: readonly ScheduledSession[]): boolean {
-  return !isReadOnlyOccurrence(value) && !('recurrenceRuleId' in value) && stored.some(session => session.id === value.id);
+  return !isDerivedOccurrence(value) && !('recurrenceRuleId' in value) && stored.some(session => session.id === value.id);
 }
 
 /** Pure, bounded view selection. No storage imports, writes, or task-status gating. */

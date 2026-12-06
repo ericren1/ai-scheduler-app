@@ -9,6 +9,7 @@ import type { RecurrenceCreationInput, RecurrenceCreationPreview } from '../../t
 import { noRepeat, previewRecurringSeries } from '../../utils/recurrenceCreation.ts';
 import RecurrenceFields from './RecurrenceFields.tsx';
 import RecurrencePreview from './RecurrencePreview.tsx';
+import type { OccurrenceIdentity } from '../../types/recurrence.ts';
 
 function choices(date: string, time: string) {
   try { return date && time ? localTimeChoices(date, time) : []; } catch { return []; }
@@ -19,11 +20,12 @@ function localClock(timestamp: string): string {
   return `${String(value.getHours()).padStart(2, '0')}:${String(value.getMinutes()).padStart(2, '0')}`;
 }
 
-export default function SessionDialog({ initialDate, session, onClose, onSaved }: {
-  initialDate: string; session?: ScheduledSession; onClose: () => void; onSaved: (date: string) => void;
+export default function SessionDialog({ initialDate, session, occurrence, onClose, onSaved }: {
+  initialDate: string; session?: ScheduledSession; occurrence?: OccurrenceIdentity; onClose: () => void; onSaved: (date: string) => void;
 }) {
-  const { records, addSession, addRecurringSeries, editSession, requestSessionDelete } = useCalendar();
+  const { records, addSession, addRecurringSeries, editSession, requestSessionDelete, editOccurrence, requestOccurrenceAction } = useCalendar();
   const dialog = useRef<HTMLDialogElement>(null);
+  const errorMessage = useRef<HTMLParagraphElement>(null);
   const titleId = useId();
   const [taskId, setTaskId] = useState(session?.taskId ?? records.tasks.find(task => task.status === 'active')?.id ?? '');
   const [date, setDate] = useState(initialDate);
@@ -37,18 +39,27 @@ export default function SessionDialog({ initialDate, session, onClose, onSaved }
   const [keepDuration, setKeepDuration] = useState(session?.kind === 'timed');
   const [keepOverlap, setKeepOverlap] = useState(false);
   const [error, setError] = useState('');
+  const [occurrenceTitle, setOccurrenceTitle] = useState(session?.title ?? '');
+  const [occurrenceCategory, setOccurrenceCategory] = useState(session?.categoryId ?? records.tasks.find(task => task.id === session?.taskId)?.categoryId ?? records.categories[0].id);
+  const [notes, setNotes] = useState(session?.notes ?? '');
   const [repeat, setRepeat] = useState(noRepeat);
   const [conversionConfirmed, setConversionConfirmed] = useState(false);
   const [ids] = useState(() => ({ seriesId: crypto.randomUUID(), ruleId: crypto.randomUUID() }));
   const submitting = useRef(false);
   const starts = choices(date, startTime), ends = choices(endDate, endTime);
+  const sourceTimeZone = occurrence ? records.recurrence.revisions.find(revision => revision.rule.id === session?.recurrenceRuleId)?.rule.timeZone : undefined;
   const lockedDuration = keepDuration && session?.kind === 'timed';
   const repeats = repeat.pattern !== 'none';
   function resetConsent() { setKeepOverlap(false); setConversionConfirmed(false); }
   function manualInput(): SessionInput {
     if (!untimed && (!starts.length || (!lockedDuration && !ends.length))) throw new Error('These local times do not exist. Check the date/time, including daylight-saving changes.');
-    const startAt = starts.length === 1 ? starts[0] : startOccurrence;
-    const endAt = lockedDuration && startAt && session ? sessionEndAfterMove(session, startAt) : ends.length === 1 ? ends[0] : endOccurrence;
+    // An unchanged minute-precision field must not round a saved second/millisecond.
+    const unchangedStart = session?.kind === 'timed' && date === toLocalDate(new Date(session.startAt)) && startTime === localClock(session.startAt)
+      && (starts.length === 1 || startOccurrence === new Date(session.startAt).toISOString());
+    const unchangedEnd = session?.kind === 'timed' && endDate === toLocalDate(new Date(session.endAt)) && endTime === localClock(session.endAt)
+      && (ends.length === 1 || endOccurrence === new Date(session.endAt).toISOString());
+    const startAt = unchangedStart && session?.kind === 'timed' ? session.startAt : starts.length === 1 ? starts[0] : startOccurrence;
+    const endAt = lockedDuration && startAt && session ? sessionEndAfterMove(session, startAt) : unchangedEnd && session?.kind === 'timed' ? session.endAt : ends.length === 1 ? ends[0] : endOccurrence;
     if (!untimed && (!startAt || !endAt)) throw new Error('Choose which occurrence of the repeated hour you mean.');
     return { taskId, date, kind: untimed ? 'untimed' : 'timed', placement, startAt, endAt, keepOverlap };
   }
@@ -71,25 +82,37 @@ export default function SessionDialog({ initialDate, session, onClose, onSaved }
   if (repeats) { try { preview = previewRecurringSeries(records, creationInput()); } catch (failure) { previewError = failure instanceof Error ? failure.message : 'Complete the schedule.'; } }
   useEffect(() => {
     const element = dialog.current;
+    const trigger = document.activeElement;
     if (element && !element.open) element.showModal();
-    return () => element?.close();
+    return () => {
+      element?.close();
+      requestAnimationFrame(() => {
+        if (element?.open) return;
+        if (trigger instanceof HTMLElement && trigger.isConnected && trigger.checkVisibility()) trigger.focus();
+        else document.getElementById('main-content')?.focus();
+      });
+    };
   }, []);
   const occurrenceLabel = (timestamp: string) => new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', timeZoneName: 'shortOffset' }).format(new Date(timestamp));
+  useEffect(() => { if (error) errorMessage.current?.focus(); }, [error]);
   return <dialog ref={dialog} className="session-dialog" aria-labelledby={titleId} onCancel={onClose}>
     <form onSubmit={event => {
       event.preventDefault();
       if (submitting.current) return;
       submitting.current = true;
       try {
-        if (repeats) addRecurringSeries(creationInput());
+        if (occurrence) editOccurrence(occurrence, { ...manualInput(), title: occurrenceTitle, categoryId: occurrenceCategory, notes });
+        else if (repeats) addRecurringSeries(creationInput());
         else { const input = manualInput(); if (session) editSession(session.id, input); else addSession(input); }
         onSaved(date); onClose();
       } catch (failure) { submitting.current = false; setError(failure instanceof Error ? failure.message : 'Could not save session.'); }
     }}>
-      <h2 id={titleId}>{session ? 'Edit session' : 'Schedule a task'}</h2>
-      <p>Times in {Intl.DateTimeFormat().resolvedOptions().timeZone}. Scheduling a session never completes its task.</p>
+      {occurrence && <div className="occurrence-scope">Recurring session <span>This occurrence</span></div>}
+      <h2 id={titleId}>{occurrence ? 'Edit this occurrence' : session ? 'Edit session' : 'Schedule a task'}</h2>
+      <p className="dialog-timezone">{Intl.DateTimeFormat().resolvedOptions().timeZone.replaceAll('_', ' ')} · Local time</p>
+      {occurrence && <label>Occurrence title<input required maxLength={160} value={occurrenceTitle} onChange={event => setOccurrenceTitle(event.target.value)} /></label>}
       <label>Task<select required disabled={Boolean(session)} value={taskId} onChange={event => { setTaskId(event.target.value); resetConsent(); }}><option value="" disabled>Choose a task</option>{records.tasks.filter(task => task.status === 'active' || task.id === session?.taskId).map(task => <option key={task.id} value={task.id}>{task.title}</option>)}</select></label>
-      {session && <p>{repeats ? 'Conversion creates a new repeating schedule. This session’s completion, notes, and tracked time are preserved in its first occurrence.' : 'Only this session changes. Its linked task, completion, and tracked time are preserved.'}</p>}
+      {occurrence ? <p className="scope-explanation">Originally {occurrence.originalOccurrenceDate}{sourceTimeZone && ` in ${sourceTimeZone}`}. Only this occurrence changes. Completion and tracked time stay saved; the task and repeating rule are unchanged.</p> : session && <p>{repeats ? 'Conversion creates a repeating schedule and preserves this session’s history.' : 'Only this session changes. Its completion and tracked time stay saved.'}</p>}
       {!session && !records.tasks.some(task => task.status === 'active') && <p><Link to="/tasks" onClick={onClose}>Create or reopen a task first</Link></p>}
       <label>Date<input type="date" required value={date} onChange={event => { setDate(event.target.value); setEndDate(event.target.value); setStartOccurrence(''); setEndOccurrence(''); resetConsent(); }} /></label>
       <label className="checkbox-field"><input type="checkbox" checked={untimed} onChange={event => { setUntimed(event.target.checked); resetConsent(); }} />Assign to this day without a time</label>
@@ -111,11 +134,15 @@ export default function SessionDialog({ initialDate, session, onClose, onSaved }
         <label className="checkbox-field"><input type="checkbox" checked={keepOverlap} onChange={event => setKeepOverlap(event.target.checked)} />{repeats ? 'Intentionally keep overlaps found in this eight-week preview' : 'Intentionally keep overlapping activities'}</label>
       </>}
       <label>Placement<select value={placement} onChange={event => { setPlacement(event.target.value as 'fixed' | 'flexible'); resetConsent(); }}><option value="flexible">Flexible work</option><option value="fixed">Fixed commitment</option></select></label>
-      <RecurrenceFields value={repeat} onChange={value => { setRepeat(value); resetConsent(); }} startDate={date} timed={!untimed} />
+      {occurrence ? <>
+        <label>Category<select value={occurrenceCategory} onChange={event => setOccurrenceCategory(event.target.value)}>{records.categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
+        <label>Notes<textarea rows={3} value={notes} onChange={event => setNotes(event.target.value)} /></label>
+        <p className="preference-note">This occurrence only. Series editing is not available.</p>
+      </> : <RecurrenceFields value={repeat} onChange={value => { setRepeat(value); resetConsent(); }} startDate={date} timed={!untimed} />}
       {repeats && <RecurrencePreview preview={preview} error={previewError} />}
       {repeats && session && <label className="checkbox-field"><input type="checkbox" required checked={conversionConfirmed} onChange={event => setConversionConfirmed(event.target.checked)} />Convert this saved session into the first occurrence, preserving its history. The original standalone entry will be replaced.</label>}
-      {error && <p className="form-error" role="alert">{error}</p>}
-      <div className="form-actions">{session && <button type="button" className="danger-text" onClick={() => { onClose(); requestSessionDelete(session.id); }}>Delete session</button>}<button type="button" onClick={onClose}>Cancel</button><button className="primary-button" type="submit" disabled={!taskId}>{repeats ? 'Create repeating schedule' : session ? 'Save changes' : 'Create session'}</button></div>
+      {error && <p ref={errorMessage} tabIndex={-1} className="form-error" role="alert">{error}</p>}
+      <div className="form-actions">{session && <button type="button" className="danger-text" onClick={() => { onClose(); if (occurrence) requestOccurrenceAction(occurrence, 'delete'); else requestSessionDelete(session.id); }}>{occurrence ? 'Delete occurrence' : 'Delete session'}</button>}<button type="button" onClick={onClose}>Cancel</button><button className="primary-button" type="submit" disabled={!taskId}>{occurrence ? 'Save this occurrence' : repeats ? 'Create repeating schedule' : session ? 'Save changes' : 'Create session'}</button></div>
     </form>
   </dialog>;
 }

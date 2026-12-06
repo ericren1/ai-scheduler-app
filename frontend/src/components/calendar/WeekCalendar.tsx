@@ -20,7 +20,7 @@ export default function WeekCalendar({ week, records, startHour, endHour, pixels
   const sharedAxis = canShareTimeAxis(layouts.map(layout => layout.window));
   const timelineHeight = Math.max(...layouts.map(layout => layout.window.height), 48);
   return <div className="calendar-scroll" tabIndex={0} role="region" aria-label="Weekly calendar, scroll for more days and hours">
-    <RecurrenceNotices issues={recurrenceIssues} skipped={skippedOccurrences} />
+    <RecurrenceNotices issues={recurrenceIssues} skipped={skippedOccurrences} onSessionEdited={onSessionEdited} />
     <div className={`calendar-sheet ${sharedAxis ? '' : 'calendar-local-axes'}`}>
       <div className="calendar-header-row"><div className="calendar-corner" aria-hidden="true">Week</div>
       <div className="calendar-seven-columns calendar-day-headers">
